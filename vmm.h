@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <wchar.h>
 
 typedef uint8_t  vmm_byte;
 typedef uint16_t vmm_word;
@@ -35,7 +36,12 @@ extern "C" {
 extern bool vmm_alloc_ram(size_t size);
 extern bool vmm_alloc_rom(size_t size);
 
-extern size_t vmm_load_rom_from_array(const vmm_byte *arr, size_t size, vmm_addr offset);
+extern bool vmm_insert_rom(const char *rom_path);
+extern bool vmm_insert_rom_w(const wchar_t *rom_path);
+extern size_t vmm_load_rom(size_t count, vmm_addr dst_offset, vmm_addr arr_offset);
+extern size_t vmm_load_rom_from_array(const vmm_byte *arr, size_t size, size_t count, vmm_addr dst_offset, vmm_addr arr_offset);
+
+extern void vmm_remove_rom(void);
 
 extern void vmm_free_ram(void);
 extern void vmm_free_rom(void);
@@ -54,6 +60,8 @@ extern vmm_byte vmm_read(vmm_addr addr);
 #if (defined(VMM_IMPLEMENTATION) || defined(VGLIN_IMPLEMENTATION)) && !defined(VMM_IMPLEMENTATION_INCLUDED)
 #define VMM_IMPLEMENTATION_INCLUDED (1)
 
+#include <stdio.h>
+
 struct vmm_state {
     struct {
         vmm_byte *arr;
@@ -65,7 +73,21 @@ struct vmm_state {
         size_t size;
         vmm_addr base;
     } rom;
+
+    FILE *file;
+    size_t fsize;
 } _vmm = {0};
+
+static bool _vmm_read_fsize(void) {
+    fseek(_vmm.file, 0, SEEK_END);
+    if (!(_vmm.fsize = (size_t)ftell(_vmm.file))) {
+        vmm_remove_rom();
+        return false;
+    }
+    fseek(_vmm.file, 0, SEEK_SET);
+
+    return true;
+}
 
 bool vmm_alloc_ram(size_t size) {
     if (!size || (_vmm.rom.arr && size > _vmm.rom.base)) return false;
@@ -97,13 +119,54 @@ bool vmm_alloc_rom(size_t size) {
     } return false;
 }
 
-size_t vmm_load_rom_from_array(const vmm_byte *arr, size_t size, vmm_addr offset) {
-    if (!arr || !_vmm.rom.arr || offset >= _vmm.rom.size) return 0;
+bool vmm_insert_rom(const char *rom_path) {
+    if (!rom_path) return false;
 
-    if ((size + offset) > _vmm.rom.size) size = _vmm.rom.size - offset;
-    memcpy(&_vmm.rom.arr[offset], arr, size);
+    if (_vmm.file) vmm_remove_rom();
 
-    return size;
+    if (!(_vmm.file = fopen(rom_path, "rb"))) return false;
+    return _vmm_read_fsize();
+}
+bool vmm_insert_rom_w(const wchar_t *rom_path) {
+    if (!rom_path) return false;
+
+    if (_vmm.file) vmm_remove_rom();
+
+#ifdef _WIN32
+    if (!(_vmm.file = _wfopen(rom_path, L"rb"))) return false;
+    return _vmm_read_fsize();
+#else
+    return false;
+#endif
+}
+size_t vmm_load_rom(size_t count, vmm_addr dst_offset, vmm_addr src_offset) {
+    if (!_vmm.file || !_vmm.rom.arr || dst_offset >= _vmm.rom.size || src_offset >= _vmm.fsize) return 0;
+
+    if (count > _vmm.fsize - src_offset) count = _vmm.fsize - src_offset;
+    if (count > _vmm.rom.size - dst_offset) count = _vmm.rom.size - dst_offset;
+
+    fseek(_vmm.file, src_offset, SEEK_SET);
+    fread(&_vmm.rom.arr[dst_offset], 1, count, _vmm.file);
+
+    return count;
+}
+size_t vmm_load_rom_from_array(const vmm_byte *arr, size_t size, size_t count, vmm_addr dst_offset, vmm_addr src_offset) {
+    if (!arr || !size || !count || !_vmm.rom.arr || dst_offset >= _vmm.rom.size || src_offset >= size) return 0;
+
+    if (count > size - src_offset) count = size - src_offset;
+    if (count > _vmm.rom.size - dst_offset) count = _vmm.rom.size - dst_offset;
+
+    memcpy(&_vmm.rom.arr[dst_offset], &arr[src_offset], count);
+
+    return count;
+}
+
+void vmm_remove_rom(void) {
+    if (_vmm.file) {
+        fclose(_vmm.file);
+        _vmm.file = NULL;
+        _vmm.fsize = 0;
+    }
 }
 
 void vmm_free_ram(void) {
@@ -119,6 +182,7 @@ void vmm_free_rom(void) {
     }
 }
 void vmm_free_all(void) {
+    if (_vmm.file) vmm_remove_rom();
     vmm_free_ram();
     vmm_free_rom();
 }
