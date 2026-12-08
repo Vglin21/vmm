@@ -41,6 +41,9 @@ extern void vmm_free_ram(void);
 extern void vmm_free_rom(void);
 extern void vmm_free_all(void);
 
+extern size_t vmm_get_ram_size(void);
+extern size_t vmm_get_rom_size(void);
+
 extern void vmm_write(vmm_addr addr, vmm_byte value);
 extern vmm_byte vmm_read(vmm_addr addr);
 #ifdef __cplusplus
@@ -119,6 +122,9 @@ void vmm_free_all(void) {
     vmm_free_ram();
     vmm_free_rom();
 }
+
+size_t vmm_get_ram_size(void) { return _vmm.ram.size; }
+size_t vmm_get_rom_size(void) { return _vmm.rom.size; }
 
 inline void vmm_write(vmm_addr addr, vmm_byte value) {
     addr &= VMM_MEM_END;
