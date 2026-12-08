@@ -71,7 +71,7 @@ bool vmm_alloc_ram(size_t size) {
     if (!size || (_vmm.rom.arr && size > _vmm.rom.base)) return false;
 
     vmm_byte *new_ram;
-    if (new_ram = (vmm_byte*)malloc(size)) {
+    if ((new_ram = (vmm_byte*)malloc(size))) {
         if (_vmm.ram.arr) free(_vmm.ram.arr);
 
         _vmm.ram.arr = new_ram;
@@ -85,7 +85,7 @@ bool vmm_alloc_rom(size_t size) {
     if (!size || (_vmm.ram.arr && (VMM_MEM_END - size) + 1 < _vmm.ram.size)) return false;
 
     vmm_byte *new_rom;
-    if (new_rom = (vmm_byte*)malloc(size)) {
+    if ((new_rom = (vmm_byte*)malloc(size))) {
         if (_vmm.rom.arr) free(_vmm.rom.arr);
 
         _vmm.rom.arr = new_rom;
